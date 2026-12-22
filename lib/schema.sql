@@ -1,0 +1,17 @@
+CREATE TABLE IF NOT EXISTS services(id integer PRIMARY KEY,name text NOT NULL);
+CREATE TABLE IF NOT EXISTS providers(id integer PRIMARY KEY,name text NOT NULL,active boolean NOT NULL DEFAULT true, monthly_quota integer NOT NULL DEFAULT 10 CHECK(monthly_quota=10));
+CREATE TABLE IF NOT EXISTS provider_services(provider_id integer REFERENCES providers(id),service_id integer REFERENCES services(id),PRIMARY KEY(provider_id,service_id));
+CREATE TABLE IF NOT EXISTS quotas(provider_id integer REFERENCES providers(id),period date NOT NULL,used integer NOT NULL DEFAULT 0 CHECK(used BETWEEN 0 AND 10),PRIMARY KEY(provider_id,period));
+CREATE TABLE IF NOT EXISTS rotations(service_id integer PRIMARY KEY REFERENCES services(id),cursor integer NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS leads(id bigserial PRIMARY KEY,customer_name text NOT NULL,mobile text NOT NULL,city text NOT NULL,service_id integer NOT NULL REFERENCES services(id),description text NOT NULL,status text NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','allocated')),reason text,created_at timestamptz NOT NULL DEFAULT now(),UNIQUE(mobile,service_id));
+CREATE TABLE IF NOT EXISTS assignments(lead_id bigint REFERENCES leads(id),provider_id integer REFERENCES providers(id),assigned_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(lead_id,provider_id));
+CREATE TABLE IF NOT EXISTS notifications(lead_id bigint,provider_id integer,status text NOT NULL CHECK(status IN ('failed','sent')),attempts integer NOT NULL DEFAULT 1,last_error text,updated_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(lead_id,provider_id),FOREIGN KEY(lead_id,provider_id) REFERENCES assignments(lead_id,provider_id));
+CREATE TABLE IF NOT EXISTS payments(id uuid PRIMARY KEY,provider_id integer NOT NULL REFERENCES providers(id),status text NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','success','failed')),created_at timestamptz NOT NULL DEFAULT now(),completed_at timestamptz);
+CREATE TABLE IF NOT EXISTS webhook_events(event_id text PRIMARY KEY,payment_id uuid REFERENCES payments(id),outcome text NOT NULL,received_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS leads_created ON leads(created_at DESC);
+CREATE INDEX IF NOT EXISTS assignments_provider ON assignments(provider_id,assigned_at DESC);
+INSERT INTO services VALUES(1,'Service 1'),(2,'Service 2'),(3,'Service 3') ON CONFLICT DO NOTHING;
+INSERT INTO providers(id,name) SELECT n,'Provider '||n FROM generate_series(1,8) n ON CONFLICT DO NOTHING;
+INSERT INTO provider_services SELECT n,CASE WHEN n<=4 THEN 1 ELSE 2 END FROM generate_series(1,8) n ON CONFLICT DO NOTHING;
+INSERT INTO provider_services SELECT n,3 FROM generate_series(1,8) n ON CONFLICT DO NOTHING;
+INSERT INTO rotations SELECT n,0 FROM generate_series(1,3) n ON CONFLICT DO NOTHING;
